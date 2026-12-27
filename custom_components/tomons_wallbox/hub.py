@@ -10,14 +10,19 @@ from collections.abc import Callable
 import paho.mqtt.client as mqtt
 
 from . import protocol as p
-from .const import MAX_CURRENT_A, MAX_UNDECODABLE, MIN_CURRENT_A, STALE_SECONDS
+from .const import MAX_DELAY_MINUTES, MAX_ENERGY_LIMIT_KWH, MAX_CURRENT_A, MAX_UNDECODABLE, MIN_CURRENT_A, STALE_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
 
 POLL_TAGS = (p.TAG_STATE, p.TAG_MEASUREMENT, p.TAG_CURRENT_LIMIT, p.TAG_TEMPERATURE, p.TAG_CURRENT_RANGE)
+# Read on the slow cycle when the wallbox does not report its supported tags.
+FALLBACK_SLOW_TAGS = (p.TAG_ENERGY_HOURS, p.TAG_ENERGY_DAYS, p.TAG_ENERGY_MONTHS, p.TAG_ALARMS, p.TAG_LOCK)
+# Never polled: event log (long, paged) and tags that do not answer a plain read.
+SKIP_TAGS = frozenset({p.TAG_EVENT_LOG, 0x15, 0x16, 0xC20D, 0xC21E, 0xC10D})
+BATCH_SIZE = 6
 SEQ_MIN, SEQ_MAX = 64, 223  # sequence range the wallbox accepts over MQTT
 USER_INDEX = 1              # the app sends write commands as user 1
-REPLY_FOR = {p.CMD_READ: p.CMD_READ_REPLY, p.CMD_SET: p.CMD_SET_ACK}
+REPLY_FOR = {p.CMD_READ: p.CMD_READ_REPLY, p.CMD_SET: p.CMD_SET_ACK, p.CMD_METADATA: p.CMD_METADATA_REPLY}
 AUTH_REFUSED = (4, 5, 134, 135)  # MQTT 3.1.1 and 5 reason codes for bad credentials
 
 
@@ -49,6 +54,9 @@ class Hub:
         self._listeners: list[Callable[[], None]] = []
         self._undecodable = 0
         self._stopped = False
+        self._lengths: dict[int, int | None] | None = None
+        self._unreadable: set[int] = set()
+        self.metadata: dict[int, int] = {}
         self.state = p.State()
         self.connected = False
         self.auth_failed = False
@@ -152,9 +160,9 @@ class Hub:
             if not pending[1].done():
                 pending[1].set_result(frame)
         if frame.command == p.CMD_NOTIFY:
-            tags = p.parse_tags(frame.payload)
+            tags = p.parse_tags(frame.payload, self._lengths)
         elif frame.command == p.CMD_READ_REPLY and frame.payload[:1] == b"\x00":
-            tags = p.parse_tags(frame.payload[1:])
+            tags = p.parse_tags(frame.payload[1:], self._lengths)
         else:
             return
         if self.state.update(tags):
@@ -181,14 +189,61 @@ class Hub:
     async def poll(self) -> None:
         await self._request(p.CMD_READ, b"".join(p.encode_tag(t) for t in POLL_TAGS))
 
+    async def _load_metadata(self) -> None:
+        """Ask once which tags the wallbox supports and how wide their values are."""
+        try:
+            reply = await self._request(p.CMD_METADATA, b"")
+        except WallboxError:
+            return
+        metadata = p.parse_metadata(reply.payload)
+        if metadata:
+            self.metadata = metadata
+            self._lengths = p.lengths_from_metadata(metadata)
+            self._notify()
+
+    def slow_tags(self) -> list[int]:
+        if not self.metadata:
+            return list(FALLBACK_SLOW_TAGS)
+        return [tag for tag, descriptor in self.metadata.items()
+                if p.is_readable(descriptor) and tag not in POLL_TAGS and tag not in SKIP_TAGS and tag not in self._unreadable]
+
+    async def _read(self, tags: list[int]) -> bool:
+        reply = await self._request(p.CMD_READ, b"".join(p.encode_tag(t) for t in tags))
+        return reply.payload[:1] == b"\x00"
+
+    async def poll_slow(self) -> None:
+        """Read everything that changes rarely: statistics, settings, device info."""
+        if not self.metadata:
+            await self._load_metadata()
+        lengths = self._lengths or {}
+        tags = self.slow_tags()
+        single = [t for t in tags if lengths.get(t) is None]  # arrays and strings can be long
+        fixed = [t for t in tags if lengths.get(t) is not None]
+        batches = [[t] for t in single] + [fixed[i:i + BATCH_SIZE] for i in range(0, len(fixed), BATCH_SIZE)]
+        for batch in batches:
+            try:
+                if await self._read(batch) or len(batch) == 1:
+                    continue
+                for tag in batch:  # find the tag that makes the batch fail
+                    if not await self._read([tag]):
+                        self._unreadable.add(tag)
+            except WallboxError as err:
+                if err.key == "not_connected":
+                    return
+                if len(batch) == 1:
+                    self._unreadable.add(batch[0])
+
     async def _set(self, tag: int, value: bytes) -> None:
         reply = await self._request(p.CMD_SET, p.encode_tag(tag) + value, user_index=USER_INDEX)
         if reply.payload[:1] != b"\x00":
             raise WallboxError("rejected", {"code": reply.payload[:1].hex() or "-"})
         try:
-            await self.poll()
+            if tag in POLL_TAGS or tag == p.TAG_CHARGE:
+                await self.poll()
+            else:
+                await self._read([tag])
         except WallboxError:
-            _LOGGER.debug("Command confirmed, follow-up poll failed")
+            _LOGGER.debug("Command confirmed, follow-up read failed")
 
     async def set_current_limit(self, amps: float) -> None:
         low = max(MIN_CURRENT_A, self.state.min_current_a or MIN_CURRENT_A)
@@ -203,3 +258,36 @@ class Hub:
         if state not in allowed:
             raise WallboxError("wrong_state", {"state": self.state.status or "unknown"})
         await self._set(p.TAG_CHARGE, b"\x01" if on else b"\x00")
+
+    async def set_locked(self, locked: bool) -> None:
+        await self._set(p.TAG_LOCK, b"\x01" if locked else b"\x00")
+
+    async def set_charge_mode(self, mode: str) -> None:
+        if mode not in p.CHARGE_MODES:
+            raise WallboxError("invalid_value")
+        await self._set(p.TAG_CHARGE_MODE, bytes([p.CHARGE_MODES.index(mode) + 1]))
+
+    async def set_energy_limit(self, kwh: float) -> None:
+        if kwh != int(kwh) or not 1 <= kwh <= MAX_ENERGY_LIMIT_KWH:
+            raise WallboxError("invalid_value")
+        await self._set(p.TAG_ENERGY_LIMIT, int(kwh).to_bytes(2, "big"))
+
+    async def set_delay(self, minutes: float) -> None:
+        if minutes != int(minutes) or not 1 <= minutes <= MAX_DELAY_MINUTES:
+            raise WallboxError("invalid_value")
+        await self._set(p.TAG_DELAY, int(minutes).to_bytes(2, "big"))
+
+    async def set_schedule(self, start: tuple[int, int] | None = None, end: tuple[int, int] | None = None) -> None:
+        """Change the start or end of the charging window; the other side is kept."""
+        current = self.state.schedule
+        if current is None:
+            raise WallboxError("value_unknown")
+        hours = (*(start or current[0:2]), *(end or current[2:4]))
+        if not (0 <= hours[0] < 24 and 0 <= hours[1] < 60 and 0 <= hours[2] < 24 and 0 <= hours[3] < 60):
+            raise WallboxError("invalid_value")
+        await self._set(p.TAG_SCHEDULE, bytes([5, self.state.schedule_flag, *hours]))
+
+    async def set_warning(self, tag: int, on: bool) -> None:
+        if tag not in p.WARNING_TAGS:
+            raise WallboxError("invalid_value")
+        await self._set(tag, b"\x01" if on else b"\x00")

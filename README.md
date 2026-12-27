@@ -25,9 +25,21 @@ or Inateck.
 | Vehicle | Binary sensor | plugged in or not |
 | Current limit | Number | range as reported by the wallbox, e.g. 6–16 A |
 | Charging | Switch | start and pause |
+| Total energy, Energy today, Energy this month | Sensor | kWh, from the statistics of the wallbox |
+| Charge mode | Select | immediate, time window, energy limit, delayed |
+| Energy limit | Number | kWh per session, used by the mode *energy limit* |
+| Charge delay | Number | minutes, used by the mode *delayed* |
+| Charging window start / end | Time | used by the mode *time window* |
+| Charge lock | Switch | on: charging needs a release |
+| Ground fault, phase loss and contactor stuck warning | Switch | the protective warnings of the app |
+| Overvoltage, undervoltage and overcurrent threshold | Sensor | diagnostic, read only |
+| Fault | Binary sensor | diagnostic, on while the wallbox reports an alarm |
+| Wi-Fi network, IP address | Sensor | diagnostic |
+| Field … (raw) | Sensor | diagnostic, disabled by default: every other value the wallbox reports, undecoded |
 
 Values arrive as push messages from the wallbox. The integration also polls
-every 30 seconds.
+live values every 30 seconds and settings and statistics every 5 minutes.
+Firmware, hardware version and product code appear on the device page.
 
 ## Status
 
@@ -37,6 +49,11 @@ Tested with one Tomons EV Charger, product code `500010-C0200110`, firmware
 - Reading all values: verified on the wallbox.
 - Setting the current limit: verified on the wallbox (command acknowledged and
   read back).
+- Charge mode, energy limit, delay, charging window, charge lock and the three
+  warning switches: verified on the wallbox (acknowledged and read back). The
+  app only offers full hours for the charging window; the wallbox also stores
+  minutes, whether it honours them is untested.
+- The wallbox reports no state of charge of the vehicle.
 - Start and pause: implemented as the protocol defines it, **not yet verified
   on real hardware**. The switch only sends a command when the reported state
   allows it. Please open an issue with your result.

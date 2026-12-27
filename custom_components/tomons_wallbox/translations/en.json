@@ -83,21 +83,88 @@
       },
       "temperature": {
         "name": "Temperature"
+      },
+      "total_energy": {
+        "name": "Total energy"
+      },
+      "energy_today": {
+        "name": "Energy today"
+      },
+      "energy_month": {
+        "name": "Energy this month"
+      },
+      "wifi_ssid": {
+        "name": "Wi-Fi network"
+      },
+      "ip_address": {
+        "name": "IP address"
+      },
+      "raw": {
+        "name": "Field {tag} (raw)"
+      },
+      "overvoltage_threshold": {
+        "name": "Overvoltage threshold"
+      },
+      "undervoltage_threshold": {
+        "name": "Undervoltage threshold"
+      },
+      "overcurrent_threshold": {
+        "name": "Overcurrent threshold"
       }
     },
     "binary_sensor": {
       "plugged": {
         "name": "Vehicle"
+      },
+      "problem": {
+        "name": "Fault"
       }
     },
     "number": {
       "current_limit": {
         "name": "Current limit"
+      },
+      "energy_limit": {
+        "name": "Energy limit"
+      },
+      "charge_delay": {
+        "name": "Charge delay"
       }
     },
     "switch": {
       "charging": {
         "name": "Charging"
+      },
+      "charge_lock": {
+        "name": "Charge lock"
+      },
+      "contactor_warning": {
+        "name": "Contactor stuck warning"
+      },
+      "ground_fault_warning": {
+        "name": "Ground fault warning"
+      },
+      "phase_loss_warning": {
+        "name": "Phase loss warning"
+      }
+    },
+    "time": {
+      "schedule_start": {
+        "name": "Charging window start"
+      },
+      "schedule_end": {
+        "name": "Charging window end"
+      }
+    },
+    "select": {
+      "charge_mode": {
+        "name": "Charge mode",
+        "state": {
+          "immediate": "Immediate",
+          "scheduled": "Time window",
+          "energy_limit": "Energy limit",
+          "delayed": "Delayed"
+        }
       }
     }
   },
@@ -116,6 +183,12 @@
     },
     "wrong_state": {
       "message": "Not possible while the wallbox is in state \"{state}\"."
+    },
+    "invalid_value": {
+      "message": "The wallbox does not accept this value."
+    },
+    "value_unknown": {
+      "message": "The wallbox has not reported the current value yet."
     }
   }
 }

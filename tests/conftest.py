@@ -17,12 +17,33 @@ DEFAULT_TAGS = {
     p.TAG_STATE: b"\x04", p.TAG_MEASUREMENT: MEASUREMENT, p.TAG_CURRENT_LIMIT: b"\x02\x58",
     p.TAG_TEMPERATURE: b"\x10", p.TAG_CURRENT_RANGE: bytes.fromhex("02580640"),
 }
+# Settings and statistics as read from a real wallbox.
+SLOW_TAGS = {
+    p.TAG_CHARGE_MODE: b"\x04", p.TAG_ENERGY_LIMIT: b"\x00\x0c", p.TAG_DELAY: b"\x00\xb4",
+    p.TAG_SCHEDULE: bytes.fromhex("0013001600"), p.TAG_OVERVOLTAGE: bytes.fromhex("010a8c"),
+    p.TAG_UNDERVOLTAGE: bytes.fromhex("010384"), p.TAG_OVERCURRENT: bytes.fromhex("010320"),
+    p.TAG_CONTACTOR_WARNING: b"\x01", p.TAG_GROUND_WARNING: b"\x00", p.TAG_PHASE_WARNING: b"\x01",
+    p.TAG_LOCK: b"\x01", p.TAG_ALARMS: b"\x00", p.TAG_WIFI: b"\x05MyNet\x00\x0a\x00\x00\x05",
+    p.TAG_PRODUCT: bytes.fromhex("00500010"), p.TAG_VARIANT: bytes.fromhex("c0200110"),
+    p.TAG_HARDWARE: b"\x01\x00\x00", p.TAG_FIRMWARE: b"\x01\x06\x02", 0xC314: b"\x00",
+}
+# Descriptor bytes as the wallbox reports them (type in the low nibble, access above).
+DESCRIPTORS = {
+    p.TAG_STATE: 0x40, p.TAG_MEASUREMENT: 0x87, p.TAG_CURRENT_LIMIT: 0xA1, p.TAG_TEMPERATURE: 0x40,
+    p.TAG_CURRENT_RANGE: 0x87, p.TAG_CHARGE_MODE: 0xA0, p.TAG_ENERGY_LIMIT: 0xA1, p.TAG_DELAY: 0xA1,
+    p.TAG_SCHEDULE: 0xA7, p.TAG_OVERVOLTAGE: 0xA7, p.TAG_UNDERVOLTAGE: 0xA7, p.TAG_OVERCURRENT: 0xA7,
+    p.TAG_CONTACTOR_WARNING: 0xA5, p.TAG_GROUND_WARNING: 0xA5, p.TAG_PHASE_WARNING: 0xA5, p.TAG_LOCK: 0xA5,
+    p.TAG_ALARMS: 0x87, p.TAG_WIFI: 0x87, p.TAG_PRODUCT: 0x82, p.TAG_VARIANT: 0x82, p.TAG_HARDWARE: 0x87,
+    p.TAG_FIRMWARE: 0x87, 0xC314: 0xA0, p.TAG_CHARGE: 0xA0, 0x2B: 0x98, p.TAG_EVENT_LOG: 0xA7,
+}
+WIDTHS = p.lengths_from_metadata(DESCRIPTORS)
 
 
 def tag_bytes(tags: dict[int, bytes]) -> bytes:
     out = b""
     for tag, value in tags.items():
-        out += p.encode_tag(tag) + (b"" if tag in p.FIXED_LENGTH else bytes([len(value)])) + value
+        fixed = tag in p.FIXED_LENGTH or WIDTHS.get(tag) is not None
+        out += p.encode_tag(tag) + (b"" if fixed else bytes([len(value)])) + value
     return out
 
 
@@ -44,7 +65,9 @@ class FakeClient:
     instances: list["FakeClient"] = []
 
     def __init__(self, *args, **kwargs) -> None:
-        self.tags = dict(DEFAULT_TAGS)
+        self.tags = {**DEFAULT_TAGS, **SLOW_TAGS}
+        self.metadata = True
+        self.reads: list[list[int]] = []
         self.connect_code = 0
         self.answer = True
         self.set_result = b"\x00"
@@ -71,12 +94,20 @@ class FakeClient:
         if frame is None or not self.answer or not topic.endswith("/receive"):
             return
         if frame.command == p.CMD_READ:
-            self.deliver(box_frame(p.CMD_READ_REPLY, b"\x00" + tag_bytes(self.tags), frame.sequence))
+            wanted = list(p.parse_tags(frame.payload, {tag: 0 for tag in DESCRIPTORS}))
+            self.reads.append(wanted)
+            if any(tag not in self.tags for tag in wanted):
+                self.deliver(box_frame(p.CMD_READ_REPLY, b"\xf0", frame.sequence))
+            else:
+                self.deliver(box_frame(p.CMD_READ_REPLY, b"\x00" + tag_bytes({t: self.tags[t] for t in wanted}), frame.sequence))
+        elif frame.command == p.CMD_METADATA and self.metadata:
+            pairs = b"".join(p.encode_tag(tag) + bytes([desc]) for tag, desc in DESCRIPTORS.items())
+            self.deliver(box_frame(p.CMD_METADATA_REPLY, b"\x00" + pairs + b"\x00\x00", frame.sequence))
         elif frame.command == p.CMD_SET:
-            tags = p.parse_tags(frame.payload)
+            tags = p.parse_tags(frame.payload, WIDTHS)
             for tag, value in tags.items():
                 self.writes.append((tag, value, frame.control))
-                if self.set_result == b"\x00" and tag == p.TAG_CURRENT_LIMIT:
+                if self.set_result == b"\x00" and tag != p.TAG_CHARGE:
                     self.tags[tag] = value
                 if self.set_result == b"\x00" and tag == p.TAG_CHARGE:
                     self.tags[p.TAG_STATE] = b"\x04" if value == b"\x01" else b"\x05"

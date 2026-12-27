@@ -141,3 +141,73 @@ async def test_listener_error_does_not_break_updates(fake_client):
     hub.add_listener(lambda: 1 / 0)
     await hub.poll()
     assert hub.state.power_w == 3325
+
+
+async def test_slow_poll_reads_settings(fake_client):
+    hub, client = await make_hub(fake_client)
+    await hub.poll_slow()
+    state = hub.state
+    assert state.charge_mode == "delayed" and state.energy_limit_kwh == 12 and state.delay_minutes == 180
+    assert state.schedule == (19, 0, 22, 0) and state.locked is True and state.alarm_count == 0
+    assert (state.overvoltage_v, state.undervoltage_v, state.overcurrent_a) == (270, 90, 8)
+    assert state.warnings == {p.TAG_CONTACTOR_WARNING: True, p.TAG_GROUND_WARNING: False, p.TAG_PHASE_WARNING: True}
+    assert (state.wifi_ssid, state.ip_address) == ("MyNet", "10.0.0.5")
+    assert (state.product, state.variant, state.hardware_version, state.firmware_version) == ("500010", "C0200110", "1.0.0", "1.6.2")
+    asked = {tag for batch in client.reads for tag in batch}
+    assert not asked & {0x2B, p.TAG_EVENT_LOG}  # write-only and skipped tags are never read
+
+
+async def test_slow_poll_without_metadata_uses_fallback(fake_client):
+    hub, client = await make_hub(fake_client, metadata=False)
+    hub_request = hub._request
+
+    async def quick(command, payload, user_index=None, timeout=8):
+        return await hub_request(command, payload, user_index, 0.05)
+    hub._request = quick
+    await hub.poll_slow()
+    assert hub.metadata == {} and hub.state.locked is True
+
+
+async def test_unreadable_tag_is_dropped(fake_client):
+    hub, client = await make_hub(fake_client)
+    del client.tags[0xC314]
+    await hub.poll_slow()
+    assert 0xC314 in hub._unreadable and hub.state.charge_mode == "delayed"
+    await hub.poll_slow()
+    assert all(0xC314 not in batch for batch in client.reads[-8:])
+
+
+async def test_charge_settings(fake_client):
+    hub, client = await make_hub(fake_client)
+    with pytest.raises(WallboxError) as err:  # window not known yet
+        await hub.set_schedule(start=(6, 0))
+    assert err.value.key == "value_unknown"
+    await hub.poll_slow()
+    await hub.set_charge_mode("scheduled")
+    await hub.set_energy_limit(15)
+    await hub.set_delay(120)
+    await hub.set_schedule(start=(19, 30))
+    await hub.set_schedule(end=(6, 45))
+    await hub.set_warning(p.TAG_GROUND_WARNING, True)
+    await hub.set_locked(False)
+    assert [(tag, value.hex()) for tag, value, _ in client.writes] == [
+        (p.TAG_CHARGE_MODE, "02"), (p.TAG_ENERGY_LIMIT, "000f"), (p.TAG_DELAY, "0078"),
+        (p.TAG_SCHEDULE, "00131e1600"), (p.TAG_SCHEDULE, "00131e062d"), (p.TAG_GROUND_WARNING, "01"), (p.TAG_LOCK, "00"),
+    ]
+    assert all(control == 0x64 for _, _, control in client.writes)
+    state = hub.state
+    assert state.charge_mode == "scheduled" and state.energy_limit_kwh == 15 and state.delay_minutes == 120
+    assert state.schedule == (19, 30, 6, 45) and state.warnings[p.TAG_GROUND_WARNING] and state.locked is False
+
+
+async def test_charge_settings_reject_bad_values(fake_client):
+    hub, client = await make_hub(fake_client)
+    await hub.poll_slow()
+    bad = [hub.set_charge_mode("turbo"), hub.set_energy_limit(0), hub.set_energy_limit(201), hub.set_energy_limit(1.5),
+           hub.set_delay(0), hub.set_delay(1441), hub.set_schedule(start=(24, 0)), hub.set_schedule(end=(5, 60)),
+           hub.set_warning(p.TAG_LOCK, True)]
+    for call in bad:
+        with pytest.raises(WallboxError) as err:
+            await call
+        assert err.value.key == "invalid_value"
+    assert client.writes == []

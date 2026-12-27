@@ -74,6 +74,41 @@ def test_state_update():
 def test_state_ignores_implausible_values():
     state = p.State()
     bad_measurement = bytes.fromhex("0400018 5ffff0f0301f500000162".replace(" ", ""))
-    assert not state.update({p.TAG_MEASUREMENT: bad_measurement, p.TAG_STATE: b"\x09", p.TAG_CURRENT_LIMIT: b"\xff\xff",
+    state.update({p.TAG_MEASUREMENT: bad_measurement, p.TAG_STATE: b"\x09", p.TAG_CURRENT_LIMIT: b"\xff\xff",
                              p.TAG_CURRENT_RANGE: bytes.fromhex("06400258"), p.TAG_TEMPERATURE: b"", 0xC399: b"\x01"})
     assert state.power_w is None and state.work_state is None and state.current_limit_a is None and state.max_current_a is None
+
+
+def test_metadata_and_long_frames():
+    meta = p.parse_metadata(bytes.fromhex("00" "1081" "2b98" "c20aa1" "c210a7" "c30187" "0000"))
+    assert meta == {0x10: 0x81, 0x2B: 0x98, 0xC20A: 0xA1, 0xC210: 0xA7, 0xC301: 0x87}
+    assert p.parse_metadata(b"\xf0\x10\x81") == {}
+    assert p.is_readable(0xA1) and not p.is_readable(0x98)
+    lengths = p.lengths_from_metadata(meta)
+    assert lengths[0x10] == 2 and lengths[0xC210] is None and lengths[0xC301] == 4
+    tags = p.parse_tags(bytes.fromhex("10" "00f4" "c210" "05" "0013001600" "c20a" "0258"), lengths)
+    assert tags == {0x10: b"\x00\xf4", 0xC210: bytes.fromhex("0013001600"), 0xC20A: b"\x02\x58"}
+    assert p.parse_tags(bytes.fromhex("99" "01"), lengths) == {}  # unknown tag stops the parser
+
+
+def test_settings_state():
+    state = p.State()
+    state.update({p.TAG_CHARGE_MODE: b"\x03", p.TAG_SCHEDULE: bytes.fromhex("0013001600"), p.TAG_OVERVOLTAGE: bytes.fromhex("000a8c"),
+                  p.TAG_UNDERVOLTAGE: bytes.fromhex("010384"), p.TAG_PHASE_WARNING: b"\x01"})
+    assert state.charge_mode == "energy_limit" and state.schedule == (19, 0, 22, 0)
+    assert state.overvoltage_v is None and state.undervoltage_v == 90 and state.warnings == {p.TAG_PHASE_WARNING: True}
+    state.update({p.TAG_CHARGE_MODE: b"\x09", p.TAG_SCHEDULE: bytes.fromhex("0018001600")})  # invalid: kept as before
+    assert state.charge_mode == "energy_limit" and state.schedule == (19, 0, 22, 0)
+
+
+def test_frame_without_padding_block():
+    """The wallbox sends no padding when command, clock and payload fill the blocks exactly."""
+    keys = {16: (bytes(range(16)), bytes(range(16, 32)))}
+    body = bytes([p.CMD_READ_REPLY]) + b"\x6b\x31\x46\x25" + bytes(27)
+    key, iv = p.derive(*keys[16], 0x1234)
+    frame = bytearray(bytes([0xA5, 0, 0x68, 70]) + p.crc16(body).to_bytes(2, "big") + b"\x12\x34\x10" + p._aes(key, iv, body, True))
+    frame[1] = len(frame) - 2
+    decoded = p.decode(bytes(frame), keys)
+    assert decoded is not None and decoded.command == p.CMD_READ_REPLY and decoded.payload == bytes(27)
+    frame[4] ^= 1  # wrong checksum
+    assert p.decode(bytes(frame), keys) is None

@@ -83,21 +83,88 @@
       },
       "temperature": {
         "name": "Temperatur"
+      },
+      "total_energy": {
+        "name": "Energie gesamt"
+      },
+      "energy_today": {
+        "name": "Energie heute"
+      },
+      "energy_month": {
+        "name": "Energie diesen Monat"
+      },
+      "wifi_ssid": {
+        "name": "WLAN"
+      },
+      "ip_address": {
+        "name": "IP-Adresse"
+      },
+      "raw": {
+        "name": "Feld {tag} (roh)"
+      },
+      "overvoltage_threshold": {
+        "name": "Schwelle Überspannung"
+      },
+      "undervoltage_threshold": {
+        "name": "Schwelle Unterspannung"
+      },
+      "overcurrent_threshold": {
+        "name": "Schwelle Überstrom"
       }
     },
     "binary_sensor": {
       "plugged": {
         "name": "Fahrzeug"
+      },
+      "problem": {
+        "name": "Störung"
       }
     },
     "number": {
       "current_limit": {
         "name": "Stromgrenze"
+      },
+      "energy_limit": {
+        "name": "Energielimit"
+      },
+      "charge_delay": {
+        "name": "Ladeverzögerung"
       }
     },
     "switch": {
       "charging": {
         "name": "Laden"
+      },
+      "charge_lock": {
+        "name": "Ladesperre"
+      },
+      "contactor_warning": {
+        "name": "Warnung Schütz klebt"
+      },
+      "ground_fault_warning": {
+        "name": "Erdschlusswarnung"
+      },
+      "phase_loss_warning": {
+        "name": "Warnung Phasenausfall"
+      }
+    },
+    "time": {
+      "schedule_start": {
+        "name": "Ladefenster Beginn"
+      },
+      "schedule_end": {
+        "name": "Ladefenster Ende"
+      }
+    },
+    "select": {
+      "charge_mode": {
+        "name": "Lademodus",
+        "state": {
+          "immediate": "Sofort",
+          "scheduled": "Zeitfenster",
+          "energy_limit": "Energielimit",
+          "delayed": "Verzögert"
+        }
       }
     }
   },
@@ -116,6 +183,12 @@
     },
     "wrong_state": {
       "message": "Im Zustand „{state}“ der Wallbox nicht möglich."
+    },
+    "invalid_value": {
+      "message": "Der Wert ist für die Wallbox nicht zulässig."
+    },
+    "value_unknown": {
+      "message": "Die Wallbox hat den aktuellen Wert noch nicht gemeldet."
     }
   }
 }

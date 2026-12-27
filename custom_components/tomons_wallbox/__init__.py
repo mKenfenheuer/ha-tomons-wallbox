@@ -8,15 +8,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (CONF_AUTH_ID, CONF_BROKER, CONF_KEYS, CONF_MQTT_PASSWORD, CONF_MQTT_USER, CONF_PORT,
-                    DEFAULT_BROKER, DEFAULT_PORT, DOMAIN, POLL_SECONDS)
+                    DEFAULT_BROKER, DEFAULT_PORT, DOMAIN, POLL_SECONDS, SLOW_POLL_SECONDS)
 from .hub import Hub, WallboxError
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.TIME]
 
 type TomonsConfigEntry = ConfigEntry[Hub]
 
@@ -52,6 +53,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: TomonsConfigEntry) -> bo
         except WallboxError as err:
             _LOGGER.debug("Poll failed: %s", err.key)
 
+    async def _poll_slow(_now=None) -> None:
+        if not hub.connected or hub.auth_failed or hub.keys_invalid:
+            return
+        try:
+            await hub.poll_slow()
+        except WallboxError as err:
+            _LOGGER.debug("Slow poll failed: %s", err.key)
+
+    async def _first_poll() -> None:
+        await _poll()
+        await _poll_slow()
+
+    versions: tuple = ()
+
+    def _update_device() -> None:
+        """Copy firmware, hardware and product code to the device registry."""
+        nonlocal versions
+        state = hub.state
+        current = (state.firmware_version, state.hardware_version, state.product, state.variant)
+        if current == versions or not any(current):
+            return
+        registry = dr.async_get(hass)
+        devices = dr.async_entries_for_config_entry(registry, entry.entry_id)
+        if not devices:
+            return
+        device = devices[0]
+        versions = current
+        model = "-".join(x for x in (state.product, state.variant) if x)
+        registry.async_update_device(device.id, sw_version=state.firmware_version, hw_version=state.hardware_version,
+                                     **({"model_id": model} if model else {}))
+
     polled_since_connect = False
 
     def _on_change() -> None:
@@ -61,11 +93,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: TomonsConfigEntry) -> bo
             polled_since_connect = False
         elif not polled_since_connect:
             polled_since_connect = True
-            entry.async_create_background_task(hass, _poll(), "tomons_wallbox_first_poll")
+            entry.async_create_background_task(hass, _first_poll(), "tomons_wallbox_first_poll")
         if hub.auth_failed or hub.keys_invalid:
             entry.async_start_reauth(hass)
+        _update_device()
 
     entry.async_on_unload(hub.add_listener(_on_change))
+    entry.async_on_unload(async_track_time_interval(hass, _poll_slow, timedelta(seconds=SLOW_POLL_SECONDS)))
     entry.async_on_unload(async_track_time_interval(hass, _poll, timedelta(seconds=POLL_SECONDS)))
     entry.async_on_unload(entry.add_update_listener(_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

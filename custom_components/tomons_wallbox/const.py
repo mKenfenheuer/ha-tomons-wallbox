@@ -20,6 +20,7 @@ CONF_BROKER = "broker"
 CONF_PORT = "port"
 
 POLL_SECONDS = 30
+SLOW_POLL_SECONDS = 300
 # Seconds without a valid frame before entities become unavailable.
 STALE_SECONDS = 120
 # Consecutive undecodable frames before the stored keys count as outdated.
@@ -27,3 +28,6 @@ MAX_UNDECODABLE = 10
 # Hard limits for the current limit, independent of what the wallbox reports.
 MIN_CURRENT_A = 6
 MAX_CURRENT_A = 32
+# Limits for the charge settings.
+MAX_ENERGY_LIMIT_KWH = 200
+MAX_DELAY_MINUTES = 1440
