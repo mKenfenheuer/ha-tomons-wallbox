@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tomons account",
+        "description": "The login runs once to fetch the wallbox keys. The password is not stored.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "device": {
+        "title": "Select wallbox",
+        "data": {
+          "auth_id": "Wallbox"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Fetch keys again",
+        "description": "Pairing the wallbox again in the app creates new keys. Log in to fetch them.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Email or password is wrong.",
+      "cannot_connect": "The Tomons cloud cannot be reached.",
+      "no_devices": "No matching wallbox is paired with this account.",
+      "unknown": "Unexpected error. See the log.",
+      "device_missing": "This wallbox is not paired with that account."
+    },
+    "abort": {
+      "already_configured": "This wallbox is already set up. Its keys were updated.",
+      "reauth_successful": "The keys were updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MQTT broker",
+        "description": "The default is the Tomons broker. A local broker only works if the wallbox is redirected to it in the network.",
+        "data": {
+          "broker": "Host",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a host name or IP address."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "unplugged": "Unplugged",
+          "plugged": "Plugged in",
+          "fault": "Fault",
+          "waiting": "Waiting",
+          "charging": "Charging",
+          "paused": "Paused",
+          "complete": "Complete",
+          "charge_error": "Charge error"
+        }
+      },
+      "power": {
+        "name": "Charging power"
+      },
+      "current": {
+        "name": "Charging current"
+      },
+      "voltage": {
+        "name": "Voltage"
+      },
+      "session_energy": {
+        "name": "Session energy"
+      },
+      "session_duration": {
+        "name": "Session duration"
+      },
+      "temperature": {
+        "name": "Temperature"
+      }
+    },
+    "binary_sensor": {
+      "plugged": {
+        "name": "Vehicle"
+      }
+    },
+    "number": {
+      "current_limit": {
+        "name": "Current limit"
+      }
+    },
+    "switch": {
+      "charging": {
+        "name": "Charging"
+      }
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "No connection to the MQTT broker."
+    },
+    "no_reply": {
+      "message": "The wallbox did not answer."
+    },
+    "rejected": {
+      "message": "The wallbox rejected the command (code {code})."
+    },
+    "current_out_of_range": {
+      "message": "The current limit must be between {min} and {max} A."
+    },
+    "wrong_state": {
+      "message": "Not possible while the wallbox is in state \"{state}\"."
+    }
+  }
+}

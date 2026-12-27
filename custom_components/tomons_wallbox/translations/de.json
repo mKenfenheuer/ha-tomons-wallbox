@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tomons-Konto",
+        "description": "Die Anmeldung läuft einmalig, um die Schlüssel der Wallbox abzurufen. Das Passwort wird nicht gespeichert.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "device": {
+        "title": "Wallbox wählen",
+        "data": {
+          "auth_id": "Wallbox"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Schlüssel neu abrufen",
+        "description": "Nach einer erneuten Kopplung in der App gelten neue Schlüssel. Melde dich an, um sie abzurufen.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "E-Mail oder Passwort ist falsch.",
+      "cannot_connect": "Die Tomons-Cloud ist nicht erreichbar.",
+      "no_devices": "In diesem Konto ist keine passende Wallbox gekoppelt.",
+      "unknown": "Unerwarteter Fehler. Details stehen im Protokoll.",
+      "device_missing": "Diese Wallbox ist mit dem Konto nicht gekoppelt."
+    },
+    "abort": {
+      "already_configured": "Diese Wallbox ist bereits eingerichtet. Die Schlüssel wurden aktualisiert.",
+      "reauth_successful": "Die Schlüssel wurden aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MQTT-Broker",
+        "description": "Standard ist der Tomons-Broker. Ein eigener Broker funktioniert nur, wenn die Wallbox im Netzwerk dorthin umgeleitet wird.",
+        "data": {
+          "broker": "Host",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse ein."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "unplugged": "Nicht eingesteckt",
+          "plugged": "Eingesteckt",
+          "fault": "Störung",
+          "waiting": "Wartet",
+          "charging": "Lädt",
+          "paused": "Pausiert",
+          "complete": "Beendet",
+          "charge_error": "Ladefehler"
+        }
+      },
+      "power": {
+        "name": "Ladeleistung"
+      },
+      "current": {
+        "name": "Ladestrom"
+      },
+      "voltage": {
+        "name": "Spannung"
+      },
+      "session_energy": {
+        "name": "Energie Ladevorgang"
+      },
+      "session_duration": {
+        "name": "Dauer Ladevorgang"
+      },
+      "temperature": {
+        "name": "Temperatur"
+      }
+    },
+    "binary_sensor": {
+      "plugged": {
+        "name": "Fahrzeug"
+      }
+    },
+    "number": {
+      "current_limit": {
+        "name": "Stromgrenze"
+      }
+    },
+    "switch": {
+      "charging": {
+        "name": "Laden"
+      }
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Keine Verbindung zum MQTT-Broker."
+    },
+    "no_reply": {
+      "message": "Die Wallbox hat nicht geantwortet."
+    },
+    "rejected": {
+      "message": "Die Wallbox hat den Befehl abgelehnt (Code {code})."
+    },
+    "current_out_of_range": {
+      "message": "Die Stromgrenze muss zwischen {min} und {max} A liegen."
+    },
+    "wrong_state": {
+      "message": "Im Zustand „{state}“ der Wallbox nicht möglich."
+    }
+  }
+}
