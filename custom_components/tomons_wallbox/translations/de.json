@@ -160,7 +160,7 @@
       "charge_mode": {
         "name": "Lademodus",
         "state": {
-          "immediate": "Sofort",
+          "immediate": "Sofortladen",
           "scheduled": "Zeitfenster",
           "energy_limit": "Energielimit",
           "delayed": "Verzögert"
