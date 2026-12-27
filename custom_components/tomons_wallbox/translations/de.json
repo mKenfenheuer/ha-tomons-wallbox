@@ -128,7 +128,7 @@
         "name": "Energielimit"
       },
       "charge_delay": {
-        "name": "Ladeverzögerung"
+        "name": "Verzögerungsdauer"
       }
     },
     "switch": {
@@ -150,10 +150,10 @@
     },
     "time": {
       "schedule_start": {
-        "name": "Ladefenster Beginn"
+        "name": "Ladezeit Beginn"
       },
       "schedule_end": {
-        "name": "Ladefenster Ende"
+        "name": "Ladezeit Ende"
       }
     },
     "select": {
@@ -161,9 +161,9 @@
         "name": "Lademodus",
         "state": {
           "immediate": "Sofortladen",
-          "scheduled": "Zeitfenster",
-          "energy_limit": "Energielimit",
-          "delayed": "Verzögert"
+          "scheduled": "Geplante Ladezeit",
+          "energy_limit": "Festes Limit",
+          "delayed": "Verzögerte Ladezeit"
         }
       }
     }
