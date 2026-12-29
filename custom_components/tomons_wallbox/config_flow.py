@@ -11,13 +11,17 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .cloud import CloudAccount, CloudDevice, CloudError, InvalidAuth, fetch_account, valid_host
 from .const import (CONF_AUTH_ID, CONF_BROKER, CONF_KEYS, CONF_MAC, CONF_MQTT_PASSWORD, CONF_MQTT_USER, CONF_NAME,
-                    CONF_PORT, DEFAULT_BROKER, DEFAULT_PORT, DOMAIN)
+                    CONF_PORT, CONF_TLS, DEFAULT_BROKER, DEFAULT_PORT, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
-LOGIN_SCHEMA = vol.Schema({vol.Required(CONF_EMAIL): str, vol.Required(CONF_PASSWORD): str})
+LOGIN_SCHEMA = vol.Schema({
+    vol.Required(CONF_EMAIL): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")),
+    vol.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")),
+})
 
 
 def _entry_data(account: CloudAccount, device: CloudDevice) -> dict[str, Any]:
@@ -117,5 +121,6 @@ class TomonsOptionsFlow(OptionsFlow):
             vol.Required(CONF_BROKER, default=entry.options.get(CONF_BROKER) or entry.data.get(CONF_BROKER) or DEFAULT_BROKER): str,
             vol.Required(CONF_PORT, default=int(entry.options.get(CONF_PORT) or entry.data.get(CONF_PORT) or DEFAULT_PORT)):
                 vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required(CONF_TLS, default=bool(entry.options.get(CONF_TLS, False))): bool,
         })
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

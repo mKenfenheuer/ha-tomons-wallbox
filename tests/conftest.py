@@ -74,11 +74,13 @@ class FakeClient:
         self.writes: list[tuple[int, bytes, int]] = []  # (tag, value, control)
         self.published: list[tuple[str, bytes]] = []
         self.credentials = None
+        self.tls_context = None
         self.on_connect = self.on_disconnect = self.on_message = None
         FakeClient.instances.append(self)
 
     def username_pw_set(self, user, password): self.credentials = (user, password)
     def reconnect_delay_set(self, **kwargs): pass
+    def tls_set_context(self, context): self.tls_context = context
     def connect_async(self, host, port, keepalive=60): self.endpoint = (host, port)
     def loop_start(self): self.on_connect(self, None, None, self.connect_code)
     def loop_stop(self): pass

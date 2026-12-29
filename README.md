@@ -114,7 +114,11 @@ credentials, sends requests to `device/<id>/receive` and listens on
 - The manufacturer's broker only offers unencrypted MQTT on port 1883. The
   MQTT credentials therefore travel in clear text between Home Assistant and
   the broker, exactly as they do for the wallbox itself. The frame contents
-  stay encrypted.
+  stay encrypted with keys that are never sent over MQTT. Checked on
+  2026-12-29: ports 8883 and 8084 are closed, port 443 serves the broker's web
+  dashboard only, and port 1883 does not answer a TLS handshake.
+- If you run a broker of your own, the options offer TLS with certificate
+  verification.
 - Incoming frames are accepted only with valid padding and CRC. Measurements
   outside plausible limits are ignored. The current limit is checked against
   the range the wallbox reports and a hard limit of 6–32 A before sending.

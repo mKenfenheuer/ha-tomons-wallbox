@@ -40,10 +40,11 @@
     "step": {
       "init": {
         "title": "MQTT-Broker",
-        "description": "Standard ist der Tomons-Broker. Ein eigener Broker funktioniert nur, wenn die Wallbox im Netzwerk dorthin umgeleitet wird.",
+        "description": "Standard ist der Tomons-Broker. Er bietet nur unverschlüsseltes MQTT auf Port 1883, TLS muss dort aus bleiben. Ein eigener Broker funktioniert nur, wenn die Wallbox im Netzwerk dorthin umgeleitet wird.",
         "data": {
           "broker": "Host",
-          "port": "Port"
+          "port": "Port",
+          "tls": "TLS mit Zertifikatsprüfung"
         }
       }
     },

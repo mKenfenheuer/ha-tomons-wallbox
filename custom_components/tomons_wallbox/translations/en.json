@@ -40,10 +40,11 @@
     "step": {
       "init": {
         "title": "MQTT broker",
-        "description": "The default is the Tomons broker. A local broker only works if the wallbox is redirected to it in the network.",
+        "description": "The default is the Tomons broker. It only offers unencrypted MQTT on port 1883, so TLS must stay off there. A broker of your own only works if your network redirects the wallbox to it.",
         "data": {
           "broker": "Host",
-          "port": "Port"
+          "port": "Port",
+          "tls": "TLS with certificate verification"
         }
       }
     },

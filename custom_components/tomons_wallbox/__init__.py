@@ -10,8 +10,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import ssl as ssl_util
 
-from .const import (CONF_AUTH_ID, CONF_BROKER, CONF_KEYS, CONF_MQTT_PASSWORD, CONF_MQTT_USER, CONF_PORT,
+from .const import (CONF_AUTH_ID, CONF_BROKER, CONF_KEYS, CONF_MQTT_PASSWORD, CONF_MQTT_USER, CONF_PORT, CONF_TLS,
                     DEFAULT_BROKER, DEFAULT_PORT, DOMAIN, POLL_SECONDS, SLOW_POLL_SECONDS)
 from .hub import Hub, WallboxError
 from .protocol import ProtocolError
@@ -35,6 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TomonsConfigEntry) -> bo
             entry.options.get(CONF_BROKER) or data.get(CONF_BROKER) or DEFAULT_BROKER,
             int(entry.options.get(CONF_PORT) or data.get(CONF_PORT) or DEFAULT_PORT),
             data[CONF_MQTT_USER], data[CONF_MQTT_PASSWORD], data[CONF_AUTH_ID], keys,
+            ssl_util.client_context() if entry.options.get(CONF_TLS) else None,
         )
     except (KeyError, TypeError, ValueError, ProtocolError) as err:
         # Stored data is unusable; a fresh login repairs it.

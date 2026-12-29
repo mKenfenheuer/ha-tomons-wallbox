@@ -18,6 +18,7 @@ CONF_MQTT_USER = "mqtt_user"
 CONF_MQTT_PASSWORD = "mqtt_password"
 CONF_BROKER = "broker"
 CONF_PORT = "port"
+CONF_TLS = "tls"
 
 POLL_SECONDS = 30
 SLOW_POLL_SECONDS = 300

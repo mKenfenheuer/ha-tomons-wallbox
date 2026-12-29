@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import ssl
 import time
 from collections.abc import Callable
 
@@ -37,7 +38,7 @@ class WallboxError(Exception):
 
 class Hub:
     def __init__(self, loop: asyncio.AbstractEventLoop, broker: str, port: int, user: str, password: str,
-                 auth_id: str, keys: p.KeyTable) -> None:
+                 auth_id: str, keys: p.KeyTable, tls_context: ssl.SSLContext | None = None) -> None:
         p.validate_keys(keys)
         network = [k for k in keys if k >= 16]
         if not network:
@@ -68,6 +69,8 @@ class Hub:
         except AttributeError:  # paho-mqtt 1.x
             self._client = mqtt.Client(client_id=client_id)
         self._client.username_pw_set(user, password)
+        if tls_context is not None:  # verified TLS; the vendor broker itself only offers plain MQTT
+            self._client.tls_set_context(tls_context)
         self._client.reconnect_delay_set(min_delay=2, max_delay=120)
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect

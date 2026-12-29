@@ -1,3 +1,5 @@
+import ssl
+
 from unittest.mock import patch
 
 from homeassistant import config_entries
@@ -90,4 +92,15 @@ async def test_options_validate_broker(hass, fake_client, config_entry):
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"broker": " 10.0.0.5 ", "port": 1884})
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert fake_client.instances[-1].endpoint == ("10.0.0.5", 1884)
+    assert fake_client.instances[-1].endpoint == ("10.0.0.5", 1884) and fake_client.instances[-1].tls_context is None
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"broker": "broker.example.com", "port": 8883, "tls": True})
+    await hass.async_block_till_done()
+    context = fake_client.instances[-1].tls_context
+    assert isinstance(context, ssl.SSLContext) and context.verify_mode is ssl.CERT_REQUIRED and context.check_hostname
+
+
+async def test_password_is_masked(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    fields = {str(key): value for key, value in result["data_schema"].schema.items()}
+    assert fields["password"].config["type"] == "password"
